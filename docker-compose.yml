@@ -1,0 +1,294 @@
+
+version: "3.8"
+
+networks:
+  nids-network:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  nids_postgres_data:
+    name: nids_postgres_data
+  nids_storage_data:
+    name: nids_storage_data
+  nids_kafka_data:
+    name: nids_kafka_data
+  nids_spark_data:
+    name: nids_spark_data
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: nids-postgres
+    restart: unless-stopped
+    profiles: ["local", "distributed"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nids_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_secure_2026}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - nids_postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-nids_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nids-backend-local
+    restart: unless-stopped
+    profiles: ["local"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_NAME: "Enhanced NIDS"
+      ENV: ${ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_secure_2026}@postgres:5432/${POSTGRES_DB:-nids_db}"
+      DATABASE_SYNC_URL: "postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_secure_2026}@postgres:5432/${POSTGRES_DB:-nids_db}"
+      STORAGE_ROOT: "/app/data"
+      MAX_STORAGE_GB: "20.0"
+      MIN_FREE_DISK_GB: "2.0"
+      MAX_RAM_PERCENT: "88.0"
+      DEEP_LEARNING_FRAMEWORK: "pytorch"
+      ACCELERATOR_DEVICE: "cpu"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-enhanced_nids_secure_jwt_secret_key_2026_m2_silicon}
+      JWT_ALGORITHM: "HS256"
+      ACCESS_TOKEN_EXPIRE_MINUTES: "1440"
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000","http://frontend:3000"]'
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - nids_storage_data:/app/data
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 1G
+
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: nids-kafka
+    restart: unless-stopped
+    profiles: ["distributed"]
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_NUM_PARTITIONS: "3"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+    ports:
+      - "9092:9092"
+    volumes:
+      - nids_kafka_data:/var/lib/kafka/data
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  kafka-init:
+    image: apache/kafka:3.8.0
+    container_name: nids-kafka-init
+    profiles: ["distributed"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./scripts/init-kafka.sh:/init-kafka.sh:ro
+    entrypoint: ["/bin/bash", "/init-kafka.sh"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVER: "kafka:9092"
+    networks:
+      - nids-network
+
+  spark-master:
+    image: bitnami/spark:3.5.1
+    container_name: nids-spark-master
+    restart: unless-stopped
+    profiles: ["distributed"]
+    environment:
+      SPARK_MODE: "master"
+      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
+      SPARK_RPC_ENCRYPTION_ENABLED: "no"
+      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
+      SPARK_SSL_ENABLED: "no"
+    ports:
+      - "7077:7077"
+      - "8081:8080" # Web UI mapped to 8081 to avoid conflict with backend 8080
+    volumes:
+      - nids_spark_data:/opt/bitnami/spark/work-dir
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  spark-worker:
+    image: bitnami/spark:3.5.1
+    container_name: nids-spark-worker
+    restart: unless-stopped
+    profiles: ["distributed"]
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    environment:
+      SPARK_MODE: "worker"
+      SPARK_MASTER_URL: "spark://spark-master:7077"
+      SPARK_WORKER_MEMORY: "2G"
+      SPARK_WORKER_CORES: "2"
+      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
+      SPARK_RPC_ENCRYPTION_ENABLED: "no"
+      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
+      SPARK_SSL_ENABLED: "no"
+    volumes:
+      - nids_spark_data:/opt/bitnami/spark/work-dir
+    networks:
+      - nids-network
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  backend-distributed:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nids-backend-distributed
+    restart: unless-stopped
+    profiles: ["distributed"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      spark-master:
+        condition: service_healthy
+    environment:
+      APP_NAME: "Enhanced NIDS (Distributed)"
+      ENV: ${ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_secure_2026}@postgres:5432/${POSTGRES_DB:-nids_db}"
+      DATABASE_SYNC_URL: "postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_secure_2026}@postgres:5432/${POSTGRES_DB:-nids_db}"
+      STORAGE_ROOT: "/app/data"
+      MAX_STORAGE_GB: "20.0"
+      MIN_FREE_DISK_GB: "2.0"
+      MAX_RAM_PERCENT: "88.0"
+      DEEP_LEARNING_FRAMEWORK: "pytorch"
+      ACCELERATOR_DEVICE: "cpu"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-enhanced_nids_secure_jwt_secret_key_2026_m2_silicon}
+      JWT_ALGORITHM: "HS256"
+      ACCESS_TOKEN_EXPIRE_MINUTES: "1440"
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000","http://frontend:3000"]'
+      RUN_MIGRATIONS: "true"
+      KAFKA_BROKER: "kafka:9092"
+      SPARK_MASTER: "spark://spark-master:7077"
+      HDFS_ROOT: "/app/data/hdfs"
+    ports:
+      - "8080:8080"
+    volumes:
+      - nids_storage_data:/app/data
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 1G
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nids-frontend
+    restart: unless-stopped
+    profiles: ["local", "distributed"]
+    environment:
+      NODE_ENV: "production"
+      NEXT_PUBLIC_API_URL: "http://localhost:8080"
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M

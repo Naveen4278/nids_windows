@@ -1,0 +1,96 @@
+
+version: "3.8"
+
+networks:
+  nids-network:
+    driver: bridge
+
+volumes:
+  nids_postgres_data:
+  nids_storage_data:
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: nids-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nids_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_secure_2026}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - nids_postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-nids_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nids-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_NAME: "Enhanced NIDS"
+      ENV: ${ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_secure_2026}@postgres:5432/${POSTGRES_DB:-nids_db}"
+      DATABASE_SYNC_URL: "postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_secure_2026}@postgres:5432/${POSTGRES_DB:-nids_db}"
+      STORAGE_ROOT: "/app/data"
+      MAX_STORAGE_GB: "20.0"
+      MIN_FREE_DISK_GB: "2.0"
+      MAX_RAM_PERCENT: "88.0"
+      DEEP_LEARNING_FRAMEWORK: "pytorch"
+      ACCELERATOR_DEVICE: "cpu"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-enhanced_nids_secure_jwt_secret_key_2026_m2_silicon}
+      JWT_ALGORITHM: "HS256"
+      ACCESS_TOKEN_EXPIRE_MINUTES: "1440"
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000","http://frontend:3000"]'
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - nids_storage_data:/app/data
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nids-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: "production"
+      NEXT_PUBLIC_API_URL: "http://localhost:8080"
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    networks:
+      - nids-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

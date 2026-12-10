@@ -1,0 +1,30 @@
+
+# Python environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Node dependencies
+frontend/node_modules/
+
+# Next.js generated files
+frontend/.next/
+
+# Python temporary files
+*.log
+.ipynb_checkpoints/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# IDE settings
+.vscode/
+.idea/
+
+# Temporary files
+temp/
+tmp/
+desktop.ini

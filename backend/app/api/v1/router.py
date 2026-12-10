@@ -1,0 +1,17 @@
+from fastapi import APIRouter
+from backend.app.api.v1.endpoints import auth, health, datasets, experiments, models, training, detection, alerts, dashboard, analytics, reports, system, explainability, bigdata
+api_router = APIRouter()
+api_router.include_router(auth.router, prefix='/auth', tags=['Authentication & Users'])
+api_router.include_router(health.router, prefix='/health', tags=['Health & Hardware'])
+api_router.include_router(dashboard.router, prefix='/dashboard', tags=['Dashboard Aggregations'])
+api_router.include_router(datasets.router, prefix='/datasets', tags=['Dataset Management'])
+api_router.include_router(experiments.router, prefix='/experiments', tags=['Model Experiments'])
+api_router.include_router(models.router, prefix='/models', tags=['Model Registry'])
+api_router.include_router(training.router, prefix='/training', tags=['Model Training'])
+api_router.include_router(detection.router, prefix='/detection', tags=['Intrusion Detection'])
+api_router.include_router(alerts.router, prefix='/alerts', tags=['Security Alerts'])
+api_router.include_router(analytics.router, prefix='/analytics', tags=['Attack Analytics'])
+api_router.include_router(reports.router, prefix='/reports', tags=['Compliance Reports'])
+api_router.include_router(system.router, prefix='/system', tags=['System Audit Logs'])
+api_router.include_router(explainability.router, prefix='/explainability', tags=['Model Explainability & SHAP'])
+api_router.include_router(bigdata.router, prefix='/bigdata', tags=['Big Data & Streaming Integration'])

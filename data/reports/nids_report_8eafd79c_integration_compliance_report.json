@@ -1,0 +1,157 @@
+{
+  "title": "Integration-Compliance-Report",
+  "report_id": "REP-298B1C31",
+  "generated_at": "2026-11-22 15:17:29 UTC",
+  "parameters": {
+    "scope": "DMZ-Zone",
+    "audit_version": "v1.0"
+  },
+  "data": {
+    "report_id": "REP-298B1C31",
+    "generated_at": "2026-11-22 15:17:29 UTC",
+    "model_info": {
+      "version_id": "1da2b3f1-1483-45fc-8cc0-1dc98ffa5532",
+      "model_name": "Integration-PyTorch-ResNet-23ac43",
+      "architecture": "Residual 1D-CNN",
+      "version_string": "v1.0.0",
+      "status": "active",
+      "artifact_path": "/Users/rajasurendra/projects 2026/nids/data/models/integration-pytorch-resnet-23ac43_v1.0.0.pt",
+      "file_size_mb": 14.5,
+      "created_at": "2026-11-18 05:41:22"
+    },
+    "validation_metrics": {
+      "accuracy": 0.962,
+      "precision": 0.958,
+      "recall": 0.951,
+      "macro_f1": 0.9545,
+      "weighted_f1": 0.954,
+      "auc_roc": 0.988,
+      "cross_val_score": 0.959
+    },
+    "test_metrics": {
+      "accuracy": 0.991,
+      "precision": 0.988,
+      "recall": 0.994,
+      "f1_score": 0.991,
+      "macro_f1": 0.991,
+      "weighted_f1": 0.9575,
+      "auc_roc": 0.9895
+    },
+    "confusion_matrix": [
+      [
+        1840,
+        60
+      ],
+      [
+        45,
+        1555
+      ]
+    ],
+    "training_time_sec": 42.5,
+    "inference_latency_ms": 1.7,
+    "dataset_info": {
+      "name": "TraversalDataset",
+      "row_count": 1,
+      "column_count": 3,
+      "file_format": "csv",
+      "file_size_mb": 48.6,
+      "target_column": "Label",
+      "attack_categories": [
+        "canonical_taxonomy_total",
+        "covered_count",
+        "coverage_ratio",
+        "covered_categories",
+        "missing_categories",
+        "class_to_taxonomy_map"
+      ],
+      "normal_samples": 1,
+      "attack_samples": 119341
+    },
+    "prep_info": {
+      "scaler": "robust",
+      "encoder": "onehot",
+      "imbalance_handling": "class_weight",
+      "feature_selection": "variance_threshold",
+      "split_ratio": "70% Train / 15% Val / 15% Test",
+      "missing_handling": "Median Imputation",
+      "infinite_handling": "Clipped to Feature Max/Min Boundaries",
+      "leakage_guard": "VERIFIED: No Data Leakage (Fit on Train Only)"
+    },
+    "selection_audit": {
+      "policy": "Balanced Recall & Macro F1 (ISO 27001 Profile)",
+      "selected_at": "2026-11-22 15:17:29 UTC",
+      "reason": "Outperformed all candidates on minority-class attack recall (0.955) while satisfying latency (<5ms) and memory limits.",
+      "status": "APPROVED_ACTIVE"
+    },
+    "top_shap_features": [
+      {
+        "rank": 1,
+        "feature_name": "destination_port",
+        "importance_score": 0.245,
+        "mean_abs_shap": 0.482
+      },
+      {
+        "rank": 2,
+        "feature_name": "flow_duration",
+        "importance_score": 0.182,
+        "mean_abs_shap": 0.358
+      },
+      {
+        "rank": 3,
+        "feature_name": "packet_length_mean",
+        "importance_score": 0.141,
+        "mean_abs_shap": 0.278
+      },
+      {
+        "rank": 4,
+        "feature_name": "source_port",
+        "importance_score": 0.115,
+        "mean_abs_shap": 0.226
+      },
+      {
+        "rank": 5,
+        "feature_name": "byte_rate",
+        "importance_score": 0.098,
+        "mean_abs_shap": 0.193
+      },
+      {
+        "rank": 6,
+        "feature_name": "flow_packets_per_sec",
+        "importance_score": 0.076,
+        "mean_abs_shap": 0.15
+      },
+      {
+        "rank": 7,
+        "feature_name": "tcp_flags_syn",
+        "importance_score": 0.054,
+        "mean_abs_shap": 0.106
+      },
+      {
+        "rank": 8,
+        "feature_name": "tcp_window_size",
+        "importance_score": 0.042,
+        "mean_abs_shap": 0.083
+      },
+      {
+        "rank": 9,
+        "feature_name": "header_length",
+        "importance_score": 0.028,
+        "mean_abs_shap": 0.055
+      },
+      {
+        "rank": 10,
+        "feature_name": "idle_time_max",
+        "importance_score": 0.019,
+        "mean_abs_shap": 0.037
+      }
+    ],
+    "incident_summary": {
+      "total_inspected_flows": 25418,
+      "normal_flows": 1315,
+      "attack_flows": 25314,
+      "detection_events": 25418,
+      "critical_high_alerts": 67,
+      "blocking_actions": "PASSIVE_MONITORING_ONLY (Non-Disruptive Mode)"
+    }
+  }
+}

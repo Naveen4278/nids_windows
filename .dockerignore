@@ -1,0 +1,28 @@
+.git
+.gitignore
+.venv
+venv
+env
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.coverage
+htmlcov
+dist
+build
+*.egg-info
+.DS_Store
+
+# Node / Next.js
+node_modules
+frontend/node_modules
+frontend/.next
+frontend/out
+
+# Application data & secrets
+.env
+data/
+*.log
+
